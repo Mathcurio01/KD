@@ -1,58 +1,84 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
-import 'package:kidapp/reportresponse.dart';
-import 'package:kidapp/reportdatamodel.dart';
+import 'package:flutter/material.dart';
 
+import 'reportdatamodel.dart';
+import'reportresponse.dart';
 
+class ReportScreen extends StatefulWidget {
+  const ReportScreen({super.key});
 
-class ItemService {
-  Future<List<ReportDataModel>> fetchItems({
-    required String baseUrl,
-    required String token,
-    int? location,
-    String? dateFrom,
-    String? dateTo,
-    String? categoryId,
-    bool? isCancel,
-    bool? isSummary,
-  }) async {
-    try {
-      final url = Uri.parse('$baseUrl/api/KDS/GetKotBotInfo'); 
-      final today = DateTime.now();
-      String fmt(DateTime d) => d.toIso8601String().split('T').first;
-      final oneMonthAgo = DateTime(today.year, today.month - 1, today.day);
+  @override
+  State<ReportScreen> createState() => _ReportScreenState();
+}
 
-      final body = {
-        'TokenNo': token,
-        'Location': location ?? 0,
-        'Data': {
-          'DateFrom': dateFrom ?? fmt(oneMonthAgo),
-          'DateTo': dateTo ?? fmt(today),
-          'CategoryId': categoryId ?? '-1',
-          'isCancel': (isCancel ?? false) ? 1 : 0,
-          'isSummary': (isSummary ?? false) ? 1 : 0,
-        }
-      };
+class _ReportScreenState extends State<ReportScreen> {
 
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-        body: jsonEncode(body),
-      );
+  late Future<List<Report>> futureReports;
 
-      if (response.statusCode == 200) {
-        final jsonData = jsonDecode(response.body);
-        final reportResponse = ReportResponse.fromJson(jsonData);
-        if (reportResponse.success) {
-          return reportResponse.data;
-        } else {
-          throw Exception(reportResponse.message);
-        }
-      } else {
-        throw Exception('Server Error: ${response.statusCode}');
-      }
-    } catch (e) {
-      throw Exception('Error fetching items: $e');
-    }
+  @override
+  void initState() {
+    super.initState();
+
+    futureReports = ReportApi().getReports(
+      'https://devatithi.intradeplus.com',
+      'tokenno',
+      'groupId',
+      '2024-01-01',
+      '2024-12-31',
+      null,
+    
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+
+    return Scaffold(
+
+      appBar: AppBar(
+        title: const Text('Reports'),
+      ),
+
+      body: FutureBuilder<List<Report>>(
+
+        future: futureReports,
+
+        builder: (context, snapshot) {
+
+          // Loading
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
+          }
+
+          // Error
+          if (snapshot.hasError) {
+            return Center(
+              child: Text(snapshot.error.toString()),
+            );
+          }
+
+          // Data
+          final reports = snapshot.data ?? [];
+
+          return ListView.separated(
+            itemCount: reports.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final report = reports[index];
+              return Card(
+                child: ListTile(
+                  title: Text(report.itemName),
+                  subtitle: Text(
+                    'Qty: ${report.qty} | Unit: ${report.unit}',
+                  ),
+                  trailing: Text(report.cancellation),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
   }
 }
